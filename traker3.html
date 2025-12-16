@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Child Tracker App</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+<style>
+:root{--accent:#007bff;--bg:#f0f6ff;font-family:Inter,system-ui,Arial;}
+html,body{margin:0;height:100%;overflow:hidden;}
+
+/* Background video */
+video.bg-video{position:fixed;top:0;left:0;width:100%;height:100%;object-fit:cover;z-index:-2;}
+.overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.4);z-index:-1;}
+
+/* Hide all screens by default */
+.screen{display:none;width:100%;height:100%;justify-content:center;align-items:center;flex-direction:column;}
+
+/* Front splash */
+#frontScreen{display:flex;color:white;font-size:48px;font-weight:700;letter-spacing:3px;}
+
+/* Card */
+.card{background:#fff;width:360px;padding:20px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.08);text-align:center;position:relative;}
+input{width:100%;padding:10px;margin:8px 0;border-radius:8px;border:1px solid #ccc;font-size:15px;box-sizing:border-box;}
+
+/* Password input with right icon */
+.password-wrapper{position:relative;width:100%;}
+.password-wrapper input{
+  padding-right:40px; /* space for the icon on the right */
+  padding-left:12px;
+}
+.password-wrapper .toggle-password{
+  position:absolute;
+  top:50%;
+  right:10px;              /* ✅ icon on the right */
+  transform:translateY(-50%);
+  background:none;
+  border:none;
+  cursor:pointer;
+  font-size:16px;
+  color:#555;
+  padding:0;
+  line-height:1;
+  width:20px;
+  height:20px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+.password-wrapper .toggle-password:focus{outline:2px solid #cfe4ff;border-radius:4px;}
+
+/* Buttons */
+button.main-btn{width:100%;padding:11px;border-radius:10px;border:none;background:var(--accent);color:#fff;font-weight:600;cursor:pointer;margin-top:10px;}
+button.secondary{background:#f1f3f5;color:#222;border:none;padding:10px;border-radius:8px;}
+.error{color:#b00020;font-size:13px;margin-top:8px;display:none;text-align:left;}
+
+/* App screen */
+.app-wrap{width:95vw;max-width:1100px;height:80vh;background:#fff;border-radius:12px;box-shadow:0 8px 40px rgba(0,0,0,.08);overflow:hidden;display:flex;}
+.sidebar{width:320px;padding:18px;border-right:1px solid #eef3fb;box-sizing:border-box;}
+.main{flex:1;min-width:0;}
+#map{width:100%;height:100%;}
+.controls button{width:100%;padding:10px;border-radius:8px;border:none;margin-bottom:10px;cursor:pointer;}
+.start{background:#007bff;color:white;}
+.pause{background:#f1f3f5;color:#222;}
+.reset{background:#ff5252;color:white;}
+.meta{font-size:14px;color:#333;margin-top:10px;text-align:left;}
+.top{display:flex;justify-content:space-between;align-items:center;}
+.small{font-size:13px;color:#666;margin-top:8px;}
+</style>
+</head>
+<body>
+
+<!-- Background video -->
+<video autoplay muted loop class="bg-video">
+  <source src="https://cdn.pixabay.com/vimeo/383997868/earth-31382.mp4?width=1280&hash=243a2e5b0a27c67acfc2a5ec142b8b6b4c" type="video/mp4">
+</video>
+<div class="overlay"></div>
+
+<!-- Front / Splash Screen -->
+<div id="frontScreen" class="screen">CHILD TRACKER</div>
+
+<!-- Login Screen -->
+<div id="loginScreen" class="screen">
+  <div class="card">
+    <h2>Parent Login</h2>
+    <input id="email" type="text" placeholder="Email" autocomplete="off" />
+    
+    <div class="password-wrapper">
+      <input id="password" type="password" placeholder="Password" />
+      <button type="button" class="toggle-password" id="togglePass" aria-label="Show password">👁️</button>
+    </div>
+
+    <div id="loginError" class="error"></div>
+    <button id="loginBtn" class="main-btn">Login</button>
+  </div>
+</div>
+
+<!-- Child ID Screen -->
+<div id="childScreen" class="screen">
+  <div class="card">
+    <h2>Enter Child Tracker ID</h2>
+    <input id="childId" type="text" placeholder="Child Tracker ID"/>
+    <div id="childError" class="error"></div>
+    <button id="childNextBtn" class="main-btn">Next</button>
+    <button id="childLogoutBtn" class="secondary">Logout</button>
+  </div>
+</div>
+
+<!-- Tracking / App Screen -->
+<div id="appScreen" class="screen">
+  <div class="app-wrap">
+    <div class="sidebar">
+      <div class="top">
+        <div>
+          <h3 style="margin:0;color:var(--accent)">Child Tracker</h3>
+          <div class="small" id="parentEmailDisplay"></div>
+        </div>
+        <div>
+          <button id="appLogoutBtn" class="secondary" style="background:#f44336;color:#fff;border:none;padding:8px;border-radius:8px;">Logout</button>
+        </div>
+      </div>
+
+      <div style="margin-top:14px;">
+        <div><strong>Child ID:</strong> <span id="childDisplay">—</span></div>
+        <div class="meta"><strong>Status:</strong> <span id="status">Stopped</span></div>
+        <div class="meta"><strong>Lat / Lng:</strong> <span id="latlng">—</span></div>
+        <div class="meta"><strong>Last update:</strong> <span id="lastTs">—</span></div>
+        <div class="small" style="margin-top:10px;">Controls:</div>
+        <div class="controls" style="margin-top:8px;">
+          <button id="startBtn" class="start">Start Tracking</button>
+          <button id="pauseBtn" class="pause">Pause</button>
+          <button id="resetBtn" class="reset">Reset Path</button>
+        </div>
+      </div>
+    </div>
+    <div class="main"><div id="map"></div></div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* ---------- Screen elements ---------- */
+const frontScreen=document.getElementById('frontScreen');
+const loginScreen=document.getElementById('loginScreen');
+const childScreen=document.getElementById('childScreen');
+const appScreen=document.getElementById('appScreen');
+
+/* ---------- Login elements ---------- */
+const emailEl=document.getElementById('email');
+const passEl=document.getElementById('password');
+const togglePass=document.getElementById('togglePass');
+const loginError=document.getElementById('loginError');
+const loginBtn=document.getElementById('loginBtn');
+
+/* ---------- Child elements ---------- */
+const childIdEl=document.getElementById('childId');
+const childError=document.getElementById('childError');
+const childNextBtn=document.getElementById('childNextBtn');
+const childLogoutBtn=document.getElementById('childLogoutBtn');
+
+/* ---------- App elements ---------- */
+const parentEmailDisplay=document.getElementById('parentEmailDisplay');
+const childDisplay=document.getElementById('childDisplay');
+const statusEl=document.getElementById('status');
+const latlngEl=document.getElementById('latlng');
+const lastTsEl=document.getElementById('lastTs');
+const startBtn=document.getElementById('startBtn');
+const pauseBtn=document.getElementById('pauseBtn');
+const resetBtn=document.getElementById('resetBtn');
+const appLogoutBtn=document.getElementById('appLogoutBtn');
+
+/* ---------- Intro fade ---------- */
+setTimeout(()=>{ frontScreen.style.display='none'; loginScreen.style.display='flex'; },3000);
+
+/* ---------- Show password toggle ---------- */
+togglePass.addEventListener('click',()=>{
+  if(passEl.type==='password'){
+    passEl.type='text';
+    togglePass.textContent='🙈';
+    togglePass.setAttribute('aria-label','Hide password');
+  } else {
+    passEl.type='password';
+    togglePass.textContent='👁️';
+    togglePass.setAttribute('aria-label','Show password');
+  }
+});
+
+/* ---------- Login ---------- */
+loginBtn.addEventListener('click',()=>{
+  if(!emailEl.value || !passEl.value){ loginError.textContent='Email & password required'; loginError.style.display='block'; return; }
+  loginError.style.display='none';
+  loginScreen.style.display='none';
+  childScreen.style.display='flex';
+  parentEmailDisplay.textContent=emailEl.value;
+});
+
+/* ---------- Child ID ---------- */
+childNextBtn.addEventListener('click',()=>{
+  if(!childIdEl.value){ childError.textContent='Enter Child Tracker ID'; childError.style.display='block'; return; }
+  childError.style.display='none';
+  childScreen.style.display='none';
+  appScreen.style.display='flex';
+  childDisplay.textContent=childIdEl.value;
+  initMap();
+});
+
+/* ---------- Logout ---------- */
+[appLogoutBtn,childLogoutBtn].forEach(btn=>btn.addEventListener('click',()=>location.reload()));
+
+/* ---------- MAP & Tracking ---------- */
+let map=null,marker=null,poly=null,watchId=null,simInt=null,trackingActive=false;
+
+function initMap(){
+  if(map) return;
+  map=L.map('map').setView([18.606,84.235],15);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; OpenStreetMap'}).addTo(map);
+  marker=L.marker([18.606,84.235]).addTo(map);
+  poly=L.polyline([], {color:'blue'}).addTo(map);
+  latlngEl.textContent='18.606000,84.235000';
+}
+
+function updateLocation(lat,lng){
+  marker.setLatLng([lat,lng]);
+  poly.addLatLng([lat,lng]);
+  map.setView([lat,lng]);
+  latlngEl.textContent=`${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+  lastTsEl.textContent=new Date().toLocaleTimeString();
+}
+
+/* ---------- Simulate tracking ---------- */
+function startSimulation(){
+  if(simInt) clearInterval(simInt);
+  let lat=18.606,lng=84.235;
+  updateLocation(lat,lng);
+  simInt=setInterval(()=>{
+    if(!trackingActive) return;
+    lat+=(Math.random()-0.5)*0.0004; lng+=(Math.random()-0.5)*0.0004;
+    updateLocation(lat,lng);
+    statusEl.textContent='Running (simulated)';
+  },2000);
+}
+
+/* ---------- Controls ---------- */
+startBtn.addEventListener('click',()=>{
+  if(trackingActive) return;
+  trackingActive=true;
+  statusEl.textContent='Running (GPS)';
+  if(navigator.geolocation){
+    watchId=navigator.geolocation.watchPosition(pos=>{
+      const lat=pos.coords.latitude,lng=pos.coords.longitude;
+      updateLocation(lat,lng);
+      statusEl.textContent='Running (GPS)';
+    },err=>{statusEl.textContent='Running (simulated)'; startSimulation();},{enableHighAccuracy:true,maximumAge:0,timeout:10000});
+  }else startSimulation();
+});
+
+pauseBtn.addEventListener('click',()=>{
+  trackingActive=false;
+  statusEl.textContent='Paused';
+  if(watchId){ navigator.geolocation.clearWatch(watchId); watchId=null; }
+  if(simInt){ clearInterval(simInt); simInt=null; }
+});
+
+resetBtn.addEventListener('click',()=>{
+  if(poly) poly.setLatLngs([]);
+  statusEl.textContent='Path cleared';
+});
+</script>
+</body>
+</html>
+d
